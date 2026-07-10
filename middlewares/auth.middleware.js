@@ -9,6 +9,7 @@ export const verifyToken = async (req, res, next) => {
         });
 
         if (!session) {
+            console.warn("[Auth Middleware Warning] Active session not found. Incoming headers:", req.headers);
             return res.status(401).json({ error: "Unauthorized. Active session not found." });
         }
 
