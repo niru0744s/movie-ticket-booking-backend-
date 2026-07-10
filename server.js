@@ -15,9 +15,12 @@ import paymentRouter from "./routes/payment.routes.js";
 import adminRouter from "./routes/admin.routes.js";
 import { rawBody } from "./middlewares/rawBody.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
-import { generalLimiter, authLimiter, bookingLimiter } from "./middlewares/rateLimiter.js";
+import { getGeneralLimiter, getAuthLimiter, getBookingLimiter, initRateLimiters } from "./middlewares/rateLimiter.js";
 
 const app = express();
+
+// Trust reverse proxy headers (crucial for Render and rate limiting)
+app.set("trust proxy", 1);
 
 // ── Security & Logging ────────────────────────────────────────
 app.use(helmet());
@@ -34,11 +37,11 @@ app.use("/api/payments/webhook", rawBody);
 app.use(express.json());
 
 // ── Rate limiters ─────────────────────────────────────────────
-app.use("/api", generalLimiter);
-app.use("/api/auth/sign-in", authLimiter);
-app.use("/api/auth/sign-up", authLimiter);
-app.use("/api/bookings/hold", bookingLimiter);
-app.use("/api/bookings", bookingLimiter);
+app.use("/api", getGeneralLimiter);
+app.use("/api/auth/sign-in", getAuthLimiter);
+app.use("/api/auth/sign-up", getAuthLimiter);
+app.use("/api/bookings/hold", getBookingLimiter);
+app.use("/api/bookings", getBookingLimiter);
 
 // ── Health check (verifying Database & Redis connectivity) ────
 app.get("/health", async (req, res) => {
@@ -108,8 +111,11 @@ app.use((req, res) => {
 app.use(errorHandler);
 
 const startServer = async () => {
-    // Connect to Redis
+    // 1. Connect to Redis
     await connectRedis();
+
+    // 2. Initialize rate limiters once Redis is ready
+    initRateLimiters();
 
     app.listen(process.env.PORT || 8080, () => {
         console.log(`App is listening to port ${process.env.PORT || 8080}`);
